@@ -1162,7 +1162,7 @@ export type Settings = {
   /** "true" moves the upcoming-runs list to its own menu entry. */
   schedule_separate_page?: string;
   /** Days to keep job logs; "0" keeps all logs. */
-  log_retention_days?: string;
+  log_retention_count?: string;
   /** Minimum minutes between scheduled runs; "0" disables staggering. */
   schedule_min_gap_minutes?: string;
   /** "true" once the user has enabled the on-demand Cloudflare solver. */

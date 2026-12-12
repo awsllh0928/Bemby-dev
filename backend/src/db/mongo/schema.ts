@@ -60,6 +60,7 @@ export const INDEXES: IndexSpec[] = [
 
   // --- job_logs ---
   { collection: "job_logs", name: "logs_ran_at_desc", keys: { ran_at: -1 } },
+  { collection: "job_logs", name: "logs_retention_order", keys: { ran_at: -1, _id: -1 } },
   { collection: "job_logs", name: "logs_job_ran_at", keys: { job_id: 1, ran_at: -1 } },
   { collection: "job_logs", name: "logs_retired_ran_at", keys: { retired: 1, ran_at: -1 } },
   { collection: "job_logs", name: "logs_job_status_ran", keys: { job_id: 1, status: 1, ran_at: -1 } },

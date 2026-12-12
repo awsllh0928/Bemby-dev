@@ -19,11 +19,13 @@ import {
   resolveRunEveryDays,
   refreshScheduler,
   getSchedulerStatus,
+  purgeOldLogs,
 } from '../scheduler';
 import { setSetting } from '../db/repos/settings';
-import { updateJob } from '../db/repos/jobs';
+import { getJob, updateJob } from '../db/repos/jobs';
+import { latestRunAt } from '../db/repos/logs';
 import { updateTemplate } from '../db/repos/templates';
-import { insert, jobDoc, logDoc, templateDoc, useTestDb } from './helpers/db';
+import { dump, insert, jobDoc, logDoc, templateDoc, useTestDb } from './helpers/db';
 import { waitUntil } from './helpers/async';
 
 // Fixed reference day; window 10:00-12:00 UTC; tests run at 08:00 (before window).
@@ -223,6 +225,77 @@ describe('run-every-days range', () => {
     expect(await daysUntilNextRun(id, TZ, 7, null)).toBe(7);
     expect(await daysUntilNextRun(id, TZ, 7, 5)).toBe(7); // max <= min -> fixed
     expect(await resolveRunEveryDays(id, 7, null)).toBe(7);
+  });
+});
+
+// ─── Retention must not erase scheduling history ─────────────────────────────
+
+describe('scheduling after log retention', () => {
+  const atDaysAgo = (days: number) =>
+    new Date(Date.parse(`${BASE_DATE}T08:00:00Z`) - days * DAY_MS).toISOString();
+
+  it('uses a durable last-success stamp even when no successful log remains', async () => {
+    const id = await insertJob({ runEveryDays: 10 });
+    const stamp = atDaysAgo(3);
+    await updateJob(id, { last_success_at: stamp });
+    await logRun(id, 0, 'failed');
+
+    expect(await latestRunAt(id, 'success')).toBe(stamp);
+    expect(await daysUntilNextRun(id, TZ, 10)).toBe(7);
+  });
+
+  it.each([
+    { stampDaysAgo: 1, logDaysAgo: 3 },
+    { stampDaysAgo: 3, logDaysAgo: 1 },
+  ])('uses the newer of persistent and logged success ($stampDaysAgo vs $logDaysAgo days ago)', async ({ stampDaysAgo, logDaysAgo }) => {
+    const id = await insertJob({ runEveryDays: 10 });
+    const stamp = atDaysAgo(stampDaysAgo);
+    const logged = atDaysAgo(logDaysAgo);
+    await updateJob(id, { last_success_at: stamp });
+    await insert('job_logs', [logDoc({ _id: ++nextLogId, job_id: id, ran_at: logged })]);
+    await logRun(id, 0, 'failed');
+
+    expect(await latestRunAt(id, 'success')).toBe(stamp > logged ? stamp : logged);
+    expect(await daysUntilNextRun(id, TZ, 10)).toBe(9);
+  });
+
+  it.each([
+    { min: 10, max: null },
+    { min: 7, max: 15 },
+  ])('keeps interval and refreshed schedule stable after the last log is pruned ($min–$max)', async ({ min, max }) => {
+    const id = await insertJob({ runEveryDays: min, runEveryDaysMax: max });
+    const stamp = atDaysAgo(3);
+    await insert('job_logs', [logDoc({ _id: ++nextLogId, job_id: id, ran_at: stamp })]);
+    const other = await insertJob();
+    await updateJob(other, { enabled: 0 });
+    // Thirty newer rows from another job displace this job's entire visible history.
+    await insert('job_logs', Array.from({ length: 30 }, (_, i) => logDoc({
+      _id: ++nextLogId,
+      job_id: other,
+      ran_at: new Date(Date.parse(atDaysAgo(1)) + i * 1000).toISOString(),
+      status: 'failed',
+    })));
+    const interval = await resolveRunEveryDays(id, min, max);
+    const daysAhead = await daysUntilNextRun(id, TZ, min, max);
+    await refreshAndWait(1);
+    const originalNextRun = nextRunOf(id);
+    expect(originalNextRun).toBeDefined();
+
+    await purgeOldLogs();
+
+    expect((await dump('job_logs')).some((row) => row.job_id === id)).toBe(false);
+    expect((await getJob(id))?.last_success_at).toBe(stamp);
+    expect(await resolveRunEveryDays(id, min, max)).toBe(interval);
+    expect(await daysUntilNextRun(id, TZ, min, max)).toBe(daysAhead);
+    expect(daysAhead).toBeGreaterThan(0);
+    // Recreate the schedule entry, as a restart would, rather than merely checking the
+    // existing cached timer. A lost success stamp would incorrectly schedule it today.
+    await updateJob(id, { enabled: 0 });
+    await refreshAndWait(0);
+    await updateJob(id, { enabled: 1 });
+    await refreshAndWait(1);
+
+    expect(nextRunOf(id)).toBe(originalNextRun);
   });
 });
 

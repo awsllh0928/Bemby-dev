@@ -91,7 +91,7 @@ export const ALLOWED_KEYS = [
   "default_tg_api_hash",
   "account_display_with_tg_name",
   "schedule_separate_page",
-  "log_retention_days",
+  "log_retention_count",
   "schedule_min_gap_minutes",
   "cf_solver_enabled",
   CF_BROWSER_LANG_KEY,
@@ -327,8 +327,8 @@ router.put("/", async (req, res) => {
   if ("check_daily_run" in updates || "default_timezone" in updates)
     refreshScheduler();
 
-  // Apply a tightened retention window straight away
-  if ("log_retention_days" in updates) void purgeOldLogs();
+  // Apply a tightened retention cap straight away
+  if ("log_retention_count" in updates) await purgeOldLogs();
 
   // Drop the cached timings so the next job picks the new ones up without a restart
   if (CF_TUNING_KEY in updates) invalidateCfTuning();

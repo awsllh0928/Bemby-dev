@@ -976,8 +976,8 @@ const zh = {
     labelDailyRun: "每天仅运行一次",
     dailyRunHint: "测试时可关闭此选项，允许任务在当天重复运行。",
     logRetentionSection: "日志保留",
-    labelLogRetention: "保留天数",
-    logRetentionHint: "早于该天数的任务日志将被自动删除，0 表示保留全部日志。",
+    labelLogRetention: "保留条数",
+    logRetentionHint: "所有任务合计保留最近指定条数的已完成日志（默认 30 条），超出的旧日志自动删除。运行中的日志暂不计入，0 表示全部保留。",
     scheduleGapSection: "任务错峰",
     labelScheduleGap: "最小间隔（分钟）",
     scheduleGapHint:
@@ -2433,9 +2433,9 @@ const en: typeof zh = {
     dailyRunHint:
       "Disable when testing so the scheduler re-runs even if the job already ran today.",
     logRetentionSection: "Log Retention",
-    labelLogRetention: "Days to keep logs",
+    labelLogRetention: "Logs to keep",
     logRetentionHint:
-      "Job logs older than this are deleted automatically. 0 keeps all logs.",
+      "Keep the newest completed logs across all jobs (default: 30). Older logs are deleted automatically. Running logs are excluded; 0 keeps all logs.",
     scheduleGapSection: "Job Staggering",
     labelScheduleGap: "Minimum gap (minutes)",
     scheduleGapHint:

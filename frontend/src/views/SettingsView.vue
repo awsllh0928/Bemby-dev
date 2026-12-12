@@ -920,7 +920,7 @@
               t("settings.labelLogRetention")
             }}</label>
             <input
-              v-model.number="logRetentionDays"
+              v-model.number="logRetentionCount"
               class="form-input"
               type="number"
               min="0"
@@ -3120,8 +3120,8 @@ onMounted(async () => {
     form.default_timezone = s.default_timezone;
     form.default_max_retry = Number(s.default_max_retry);
     form.check_daily_run = s.check_daily_run !== "false";
-    logRetentionDays.value = Number(s.log_retention_days) || 0;
-    logRetentionSaved = logRetentionDays.value;
+    logRetentionCount.value = Number(s.log_retention_count ?? 30) || 0;
+    logRetentionSaved = logRetentionCount.value;
     scheduleGapMinutes.value =
       s.schedule_min_gap_minutes != null && s.schedule_min_gap_minutes !== ""
         ? Math.max(0, Number(s.schedule_min_gap_minutes) || 0)
@@ -3459,18 +3459,18 @@ async function saveFallbackEnabled() {
   }
 }
 
-const logRetentionDays = ref(0);
-let logRetentionSaved = 0; // last persisted value, for revert on failure
+const logRetentionCount = ref(30);
+let logRetentionSaved = 30; // last persisted value, for revert on failure
 
 async function saveLogRetention() {
-  const value = Math.max(0, Math.floor(Number(logRetentionDays.value) || 0));
-  logRetentionDays.value = value;
+  const value = Math.max(0, Math.floor(Number(logRetentionCount.value) || 0));
+  logRetentionCount.value = value;
   if (value === logRetentionSaved) return;
   try {
-    await settingsApi.update({ log_retention_days: String(value) });
+    await settingsApi.update({ log_retention_count: String(value) });
     logRetentionSaved = value;
   } catch {
-    logRetentionDays.value = logRetentionSaved;
+    logRetentionCount.value = logRetentionSaved;
   }
 }
 

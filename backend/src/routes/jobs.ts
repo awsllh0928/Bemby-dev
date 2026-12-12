@@ -15,7 +15,7 @@ import {
   buildFailureMessage,
   buildSuccessMessage,
 } from "../jobs/notify";
-import { refreshScheduler } from "../scheduler";
+import { refreshScheduler, purgeOldLogs } from "../scheduler";
 import type { Job, TgAccount } from "../types";
 import { registerJob, unregisterJob, registerLiveDetail, clearLiveDetail } from "../jobs/cancellation";
 import { testEmbyConnection } from "../jobs/embywatch";
@@ -475,7 +475,7 @@ router.post("/:id/run", async (req, res) => {
           message: completedMessage(warnings),
           detail,
         });
-        // Durable stamp; job_logs is pruned by log_retention_days. Only moves
+        // Durable stamp; job_logs is pruned by log_retention_count. Only moves
         // forward so a slow run finishing after a later one can't rewind it.
         // Isolated: a failure here must not demote an otherwise successful run.
         try {
@@ -512,7 +512,12 @@ router.post("/:id/run", async (req, res) => {
           );
         }
       })
-      .finally(() => { unregisterJob(Number(logId)); clearLiveDetail(Number(logId)); });
+      .finally(async () => {
+        unregisterJob(Number(logId));
+        clearLiveDetail(Number(logId));
+        await purgeOldLogs().catch((e) => console.error("[jobs] purge failed:", e));
+      })
+      .catch((e) => console.error("[jobs] run finalization failed:", e));
   } catch (e) {
     console.error("[jobs] run failed:", e);
     res.status(500).json({ error: "Internal server error" });

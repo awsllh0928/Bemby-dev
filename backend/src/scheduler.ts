@@ -5,7 +5,7 @@ import {
 } from "./db/database";
 import { col } from "./db/collection";
 import { getSetting } from "./db/repos/settings";
-import { latestRunAt, purgeLogsOlderThan, failRunningLogs } from "./db/repos/logs";
+import { latestRunAt, purgeLogsBeyondLimit, failRunningLogs } from "./db/repos/logs";
 import { runStarted, updateLog } from "./db/repos/logs";
 import type { AccountDoc, JobDoc } from "./db/types";
 import { decryptSecret } from "./db/secretColumns";
@@ -327,7 +327,7 @@ export async function executeJob(
     const warnings = collectRunWarnings(job.jobType, detailLogs);
     await updateLog(Number(logId), { status: "success", message: completedMessage(warnings), detail });
     if (warnings.length) console.warn(`[scheduler] "${job.name}" completed with warnings: ${warnings.join('; ')}`);
-    // Durable stamp; job_logs is pruned by log_retention_days. Only moves
+    // Durable stamp; job_logs is pruned by log_retention_count. Only moves
     // forward so a slow run finishing after a later one can't rewind it.
     // Isolated: a failure here must not demote an otherwise successful run.
     try {
@@ -373,6 +373,9 @@ export async function executeJob(
       unregisterJob(Number(logId));
       clearLiveDetail(Number(logId));
     }
+    // Enforce the row cap right after every run, so the collection never drifts
+    // far past `log_retention_count` between sweeps.
+    await purgeOldLogs().catch((e) => console.error("[scheduler] purge failed:", e));
     // Only re-arm the timer if the job still exists and is enabled — a job
     // disabled or deleted mid-run must not reschedule itself (refreshJobs is
     // the authority and would otherwise not catch it before the next fire).
@@ -485,22 +488,18 @@ export function refreshScheduler(): void {
   void refreshJobs().catch((e) => console.error("[scheduler] refresh failed:", e));
 }
 
-/** Deletes job logs older than the configured retention window. 0 keeps everything. */
-export async function purgeOldLogs(): Promise<void> {
-  const days = Number((await getSetting("log_retention_days")) ?? 0);
-  if (!Number.isFinite(days) || days <= 0) return;
+/** Keeps only the newest `log_retention_count` job logs (default 30). 0 keeps everything. */
+export const DEFAULT_LOG_RETENTION_COUNT = 30;
 
-  const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
-  // Never prune a run still in flight: `status != 'running'` in the old SQL.
-  const { deletedCount } = await col("job_logs").deleteMany({
-    ran_at: { $lt: cutoff },
-    status: { $ne: "running" },
-  });
-  const changes = deletedCount ?? 0;
+export async function purgeOldLogs(): Promise<void> {
+  const raw = await getSetting("log_retention_count");
+  const configured = Number(raw ?? DEFAULT_LOG_RETENTION_COUNT);
+  if (!Number.isFinite(configured) || configured <= 0) return;
+
+  const keep = Math.floor(configured);
+  const changes = await purgeLogsBeyondLimit(keep);
   if (changes > 0) {
-    console.log(
-      `[scheduler] Purged ${changes} job log(s) older than ${days} day(s)`,
-    );
+    console.log(`[scheduler] Purged ${changes} job log(s), keeping the newest ${keep}`);
   }
 }
 
@@ -524,8 +523,8 @@ export async function startScheduler(): Promise<void> {
   // Re-check every 5 minutes to pick up new/changed jobs
   setInterval(() => void refreshJobs().catch((e) => console.error("[scheduler] refresh failed:", e)), 5 * 60 * 1000);
   await purgeOldLogs();
-  // Retention sweep is cheap, so hourly keeps the collection tidy without load
-  setInterval(() => void purgeOldLogs().catch((e) => console.error("[scheduler] purge failed:", e)), 60 * 60 * 1000);
+  // Periodic safety sweep retries any cleanup that failed during run finalization.
+  setInterval(() => void purgeOldLogs().catch((e) => console.error("[scheduler] purge failed:", e)), 5 * 60 * 1000);
 }
 
 export function getSchedulerStatus(): Array<{

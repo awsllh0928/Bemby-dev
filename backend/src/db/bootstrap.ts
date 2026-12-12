@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   ai_timeout_ms: "25000",
   ai_fallback_enabled: "true",
   account_display_with_tg_name: "false",
-  log_retention_days: "0",
+  log_retention_count: "30",
   ua_presets: JSON.stringify([
     { name: "SenPlayer (Mac)", value: "SenPlayer/6.1.2 CFNetwork/1490.0.4 Darwin/23.2.0" },
     { name: "Yamby (Android TV)", value: "Yamby/2.0.3.4(Android)" },

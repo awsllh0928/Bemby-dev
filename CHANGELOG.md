@@ -2,6 +2,13 @@
 
 All notable changes to Bemby are documented here.
 
+## Unreleased
+
+- 任务日志由按天保留改为按条数保留，默认所有任务合计仅保留最近 30 条已完成日志。启动、任务结束和修改设置后自动清理；运行中的日志暂不计入，历史成功时间仍保留以保证调度间隔不变。
+- Job log retention is now count-based: keep the newest 30 completed logs across all jobs by default. Cleanup runs at startup, after runs, and after retention settings change. Running logs are protected, and durable success timestamps preserve scheduling intervals.
+- 升级后使用新的 `log_retention_count` 设置（默认 `30`，`0` 表示全部保留）；旧的 `log_retention_days` 不再生效。首次启动会清理超出上限的历史日志，请按需提前备份。
+- Upgrades use the new `log_retention_count` setting (`30` by default; `0` keeps everything); `log_retention_days` no longer applies. The first startup removes excess historical logs, so back them up first if needed.
+
 ---
 
 ## v1.0.0

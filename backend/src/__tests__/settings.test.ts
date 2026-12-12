@@ -36,7 +36,7 @@ describe("ALLOWED_KEYS", () => {
       "notify_bot_token",
       "notify_bot_target",
       "ua_presets",
-      "log_retention_days",
+      "log_retention_count",
       "schedule_min_gap_minutes",
     ];
     for (const key of expected) {
